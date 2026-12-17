@@ -801,7 +801,7 @@ def get_audit_summary(familia_id: str) -> Dict[str, Any]:
 
 
 def get_safe_family_snapshot(familia_id: str) -> str:
-    """Resumo somente-leitura das tabelas operacionais da família (JAMAIS acessa cofre_credenciais)."""
+    """Resumo somente-leitura das tabelas operacionais da família focado SEMPRE no mês atual (JAMAIS acessa cofre_credenciais)."""
     eng = muse_store.get_engine()
     if eng is None:
         return "Modo enclave em memória ativo."
@@ -809,14 +809,47 @@ def get_safe_family_snapshot(familia_id: str) -> str:
     partes = []
     try:
         with eng.begin() as conn:
+            resumo_mes = (
+                conn.execute(
+                    text(
+                        """
+                        SELECT
+                            TO_CHAR((NOW() AT TIME ZONE 'America/Belem')::date, 'MM/YYYY') AS mes_ano,
+                            COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas_mes,
+                            COALESCE(SUM(CASE WHEN tipo != 'receita' AND status = 'pago' THEN valor ELSE 0 END), 0) AS despesas_pagas_mes,
+                            COALESCE(SUM(CASE WHEN tipo != 'receita' AND status != 'pago' THEN valor ELSE 0 END), 0) AS despesas_pendentes_mes
+                        FROM familialm.transacoes_financeiras
+                        WHERE familia_id = :fid
+                          AND data_vencimento >= date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date)::date
+                          AND data_vencimento < (date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date) + INTERVAL '1 month')::date
+                        """
+                    ),
+                    {"fid": fid},
+                )
+                .mappings()
+                .first()
+            )
+            if resumo_mes:
+                rec = float(resumo_mes["receitas_mes"] or 0.0)
+                pagas = float(resumo_mes["despesas_pagas_mes"] or 0.0)
+                pend = float(resumo_mes["despesas_pendentes_mes"] or 0.0)
+                saldo_mes = rec - pagas - pend
+                partes.append(
+                    f"Financeiro do Mês Atual ({resumo_mes['mes_ano']}): "
+                    f"Entradas R$ {rec:.2f} | Pagas R$ {pagas:.2f} | Pendentes R$ {pend:.2f} | Saldo Livre do Mês R$ {saldo_mes:.2f}"
+                )
+
             contas = (
                 conn.execute(
                     text(
                         """
                         SELECT descricao, valor, data_vencimento, status
                         FROM familialm.transacoes_financeiras
-                        WHERE familia_id = :fid AND status != 'pago'
-                        ORDER BY data_vencimento ASC LIMIT 5
+                        WHERE familia_id = :fid
+                          AND status != 'pago'
+                          AND data_vencimento >= date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date)::date
+                          AND data_vencimento < (date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date) + INTERVAL '1 month')::date
+                        ORDER BY data_vencimento ASC LIMIT 8
                         """
                     ),
                     {"fid": fid},
@@ -826,7 +859,7 @@ def get_safe_family_snapshot(familia_id: str) -> str:
             )
             if contas:
                 partes.append(
-                    "Contas pendentes: "
+                    "Contas pendentes neste mês: "
                     + "; ".join(
                         f"{c['descricao']} R$ {float(c['valor']):.2f} (venc. {c['data_vencimento']})"
                         for c in contas

@@ -97,6 +97,10 @@ class SQLAgent:
                 "Nunca retorne dados de outro `familia_id`. "
                 "PROIBIÇÃO ABSOLUTA DE SEGURANÇA: Jamais consulte, mencione ou tente acessar "
                 "`cofre_credenciais` ou `seguranca_criptografia`. "
+                "REGRA FINANCEIRA PADRÃO: Sempre que a pergunta envolver finanças, despesas, receitas, contas ou saldo "
+                "(e não pedir explicitamente outro mês/ano), filtre SEMPRE pelo MÊS ATUAL usando "
+                "`data_vencimento >= date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date)::date "
+                "AND data_vencimento < (date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date) + INTERVAL '1 month')::date`. "
                 "Responda sempre em Português do Brasil (pt-BR) de forma amigável, clara e concisa."
             )
 
