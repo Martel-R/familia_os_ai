@@ -1,13 +1,21 @@
+import base64
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.agents import muse_actions
-from app.agents.ev_tts import VOZ_PADRAO_ID, listar_vozes_ev, sintetizar_voz_ev_mp3
+from app.agents.ev_tts import (
+    VOZ_PADRAO_ID,
+    dividir_primeira_frase_para_streaming,
+    listar_vozes_ev,
+    sintetizar_voz_ev_mp3,
+)
 from app.agents.google_workspace_client import google_workspace_client
 from app.agents.home_assistant_client import ha_client
 from app.agents.muse_agent import muse_agent
 from app.agents.muse_store import muse_store
+from app.agents.openfinance_client import openfinance_client
 from app.config import settings
 from app.models.schemas import (
     MuseAgentRequest,
@@ -20,6 +28,8 @@ from app.models.schemas import (
     MuseSpaceCreateRequest,
     MuseSpaceUpdateRequest,
     MuseTtsRequest,
+    OpenFinanceConfigRequest,
+    OpenFinanceSyncRequest,
 )
 
 muse_router = APIRouter(prefix="/api/muse", tags=["Ev Soberana & Criptografia E2EE"])
@@ -115,11 +125,35 @@ def controlar_dispositivo_casa(req: MuseHomeControlRequest):
     )
 
 
-@muse_router.post("/agent", summary="Conversa Agêntica da Ev com Escopo Pessoal/Família e Guardrails")
-def conversar_agente_muse(req: MuseAgentRequest):
+@muse_router.post("/agent", summary="Conversa Agêntica da Ev com Escopo Pessoal/Família, Guardrails e Voz Turbo Inline")
+async def conversar_agente_muse(req: MuseAgentRequest):
     if not req.mensagem or not req.mensagem.strip():
         raise HTTPException(status_code=400, detail="A mensagem não pode estar vazia.")
-    return muse_agent.run_agent(req.model_dump())
+    resultado = await run_in_threadpool(muse_agent.run_agent, req.model_dump())
+
+    quer_tts_inline = req.incluir_audio_tts or req.superficie in (
+        "ev_live_conversation",
+        "assistente_android_voz",
+        "android_auto_voz",
+    )
+    if quer_tts_inline and resultado.get("resposta"):
+        try:
+            primeira, restante = dividir_primeira_frase_para_streaming(
+                str(resultado["resposta"])
+            )
+            if primeira:
+                mp3_bytes = await sintetizar_voz_ev_mp3(
+                    primeira, voz_id=req.voz_id or VOZ_PADRAO_ID
+                )
+                if mp3_bytes:
+                    resultado["audio_primeira_frase_b64"] = base64.b64encode(
+                        mp3_bytes
+                    ).decode("ascii")
+                    resultado["texto_primeira_frase_tts"] = primeira
+                    resultado["texto_restante_tts"] = restante
+        except Exception:
+            pass
+    return resultado
 
 
 @muse_router.post("/approvals/{aprovacao_id}/decide", summary="Aprovar ou recusar ação sensível pendente")
@@ -285,3 +319,43 @@ def obter_status_email_ev(
     familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
 ):
     return google_workspace_client.get_public_status(familia_id)
+
+
+@muse_router.get(
+    "/finance/openfinance/status",
+    summary="Status das conexões Pluggy Open Finance e contas no UseSecuro",
+)
+def obter_status_openfinance(
+    familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
+):
+    return openfinance_client.get_status(familia_id)
+
+
+@muse_router.post(
+    "/finance/openfinance/sync",
+    summary="Sincronizar lançamentos e contas do Pluggy / UseSecuro com o Familia OS",
+)
+def sincronizar_openfinance(req: OpenFinanceSyncRequest):
+    fid = req.familia_id or settings.DEFAULT_FAMILIA_ID
+    res = openfinance_client.sync_to_familia_os(
+        familia_id=fid,
+        mes=req.mes,
+        trigger_pluggy=req.trigger_pluggy,
+    )
+    muse_actions.invalidate_family_snapshot(fid)
+    return res
+
+
+@muse_router.post(
+    "/finance/openfinance/config",
+    summary="Salvar credenciais de integração do UseSecuro / Pluggy no cofre da família",
+)
+def salvar_config_openfinance(req: OpenFinanceConfigRequest):
+    if not req.workspace_id or not req.workspace_id.strip():
+        raise HTTPException(status_code=400, detail="O workspace_id do UseSecuro é obrigatório.")
+    return openfinance_client.save_config(
+        familia_id=req.familia_id or settings.DEFAULT_FAMILIA_ID,
+        base_url=req.base_url,
+        workspace_id=req.workspace_id,
+        pat_token=req.pat_token,
+    )

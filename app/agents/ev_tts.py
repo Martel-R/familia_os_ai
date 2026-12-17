@@ -114,6 +114,20 @@ def sanitizar_texto_para_fala(texto: str, max_chars: int = 620) -> str:
     return limpo
 
 
+def dividir_primeira_frase_para_streaming(texto: str) -> tuple[str, str]:
+    limpo = sanitizar_texto_para_fala(texto)
+    if not limpo:
+        return "", ""
+    if len(limpo) <= 130:
+        return limpo, ""
+    m = re.search(r"^(.{20,175}?[.!?])(?:\s+|$)(.*)$", limpo)
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    corte = limpo[:140].rsplit(" ", 1)[0].strip()
+    resto = limpo[len(corte) :].strip()
+    return corte, resto
+
+
 async def sintetizar_voz_ev_mp3(texto: str, voz_id: str | None = None) -> bytes:
     perfil = obter_perfil_voz(voz_id)
     texto_limpo = sanitizar_texto_para_fala(texto)

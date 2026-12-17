@@ -141,6 +141,24 @@ class MuseAgentRequest(BaseModel):
     escopo: str = Field(default="familia", description="'pessoal' ou 'familia'")
     superficie: str = Field(default="web", description="'web', 'android', 'voz' ou 'whatsapp'")
     modo_ia: Optional[str] = None
+    incluir_audio_tts: bool = False
+    voz_id: Optional[str] = None
+
+
+class OpenFinanceSyncRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    mes: Optional[str] = Field(default=None, description="YYYY-MM (padrão: mês atual)")
+    trigger_pluggy: bool = Field(
+        default=False,
+        description="Se true, aciona refresh nas conexões Pluggy antes de importar",
+    )
+
+
+class OpenFinanceConfigRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    base_url: str = Field(default="https://bank.raevan.com.br")
+    workspace_id: str
+    pat_token: Optional[str] = None
 
 
 class MuseApprovalDecideRequest(BaseModel):

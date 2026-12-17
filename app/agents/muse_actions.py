@@ -800,12 +800,29 @@ def get_audit_summary(familia_id: str) -> Dict[str, Any]:
         return verificar_integridade_auditoria(conn, fid)
 
 
+import time as _time_snap
+
+_SNAPSHOT_CACHE: Dict[str, tuple[float, str]] = {}
+_SNAPSHOT_TTL_SEC = 20.0
+
+
+def invalidate_family_snapshot(familia_id: Optional[str] = None) -> None:
+    if not familia_id:
+        _SNAPSHOT_CACHE.clear()
+    else:
+        _SNAPSHOT_CACHE.pop(familia_id, None)
+
+
 def get_safe_family_snapshot(familia_id: str) -> str:
     """Resumo somente-leitura das tabelas operacionais da família focado SEMPRE no mês atual (JAMAIS acessa cofre_credenciais)."""
     eng = muse_store.get_engine()
     if eng is None:
         return "Modo enclave em memória ativo."
     fid = familia_id or settings.DEFAULT_FAMILIA_ID
+    now_m = _time_snap.monotonic()
+    cached = _SNAPSHOT_CACHE.get(fid)
+    if cached and (now_m - cached[0]) < _SNAPSHOT_TTL_SEC:
+        return cached[1]
     partes = []
     try:
         with eng.begin() as conn:
@@ -916,4 +933,6 @@ def get_safe_family_snapshot(familia_id: str) -> str:
                 )
     except Exception:
         return ""
-    return "\n".join(partes)
+    res_snap = "\n".join(partes)
+    _SNAPSHOT_CACHE[fid] = (_time_snap.monotonic(), res_snap)
+    return res_snap

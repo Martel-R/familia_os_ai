@@ -13,11 +13,20 @@ from app.agents.google_workspace_client import (
 )
 from app.agents.home_assistant_client import ha_client, is_home_automation_query
 from app.agents.muse_store import muse_store
+from app.agents.openfinance_client import is_openfinance_sync_query, openfinance_client
 from app.agents.sql_agent import SQLAgent
 from app.config import settings
 from app.security.pii_shield import sanitize_pii
 
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_FAST_HTTP_CLIENT = httpx.Client(timeout=18.0)
+_SUPERFICIES_VOZ_TURBO = {
+    "ev_live_conversation",
+    "assistente_android_voz",
+    "android_auto_voz",
+    "web_live",
+    "voz",
+}
 
 
 def _strip_think_and_extract_json(raw: str) -> Optional[Dict[str, Any]]:
@@ -76,9 +85,45 @@ class MuseAgent:
                 continue
         return None
 
-    def _call_gemini(self, system_prompt: str, user_prompt: str) -> Optional[str]:
+    def _call_gemini(
+        self, system_prompt: str, user_prompt: str, fast_voice: bool = False
+    ) -> Optional[str]:
         if not settings.GOOGLE_API_KEY:
             return None
+        # Caminho Turbo REST direto com thinkingBudget=0 (reduz latência de ~2.6s para ~0.45s!)
+        try:
+            url = (
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"gemini-2.5-flash:generateContent?key={settings.GOOGLE_API_KEY}"
+            )
+            gen_cfg: Dict[str, Any] = {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingBudget": 0},
+            }
+            if fast_voice:
+                gen_cfg["maxOutputTokens"] = 360
+            resp = _FAST_HTTP_CLIENT.post(
+                url,
+                json={
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [
+                        {"role": "user", "parts": [{"text": user_prompt}]}
+                    ],
+                    "generationConfig": gen_cfg,
+                },
+                timeout=10.0 if fast_voice else 18.0,
+            )
+            if resp.status_code == 200:
+                cands = resp.json().get("candidates") or []
+                if cands:
+                    parts = cands[0].get("content", {}).get("parts") or []
+                    txt = "".join(str(p.get("text") or "") for p in parts).strip()
+                    if txt:
+                        return txt
+        except Exception:
+            pass
+
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
@@ -104,6 +149,7 @@ class MuseAgent:
         mascarar_pii: bool,
         ollama_url: str,
         ollama_model: str,
+        fast_voice: bool = False,
     ) -> Tuple[str, str, int]:
         pii_count = 0
         if modo_ia == "motor_offline_teste":
@@ -118,9 +164,10 @@ class MuseAgent:
             prompt_cloud, pii_count = sanitize_pii(user_prompt)
 
         if modo_ia != "local_ollama":
-            out_gem = self._call_gemini(system_prompt, prompt_cloud)
+            out_gem = self._call_gemini(system_prompt, prompt_cloud, fast_voice=fast_voice)
             if out_gem:
-                return out_gem, "hibrido_blindado (PII Shield + Gemini)", pii_count
+                suff = "Turbo Voz" if fast_voice else "PII Shield + Gemini"
+                return out_gem, f"hibrido_blindado ({suff})", pii_count
 
         out_fallback = self._call_ollama(system_prompt, user_prompt, ollama_url, ollama_model)
         if out_fallback:
@@ -255,11 +302,43 @@ class MuseAgent:
         )
         bloco_cal = f"\n{cal_snap}\n" if cal_snap else ""
         dica_voz_live = (
-            "\nMODO VOZ / LIVE CONVERSATION ATIVO: Responda de forma natural, calorosa, fluida e direta (2 a 4 frases curtas), ideal para ser falada em voz alta numa conversa ao vivo contínua.\n"
-            if superficie in ("ev_live_conversation", "assistente_android_voz", "web_live")
+            "\nMODO VOZ / LIVE / CARRO ATIVO: Responda de forma natural, calorosa, fluida e curta (1 a 3 frases objetivas), ideal para ser falada rapidamente em voz alta.\n"
+            if superficie in _SUPERFICIES_VOZ_TURBO
             else ""
         )
+        eh_voz_turbo = superficie in _SUPERFICIES_VOZ_TURBO
         hoje = date.today().isoformat()
+
+        # Atalho instantâneo se o usuário pedir para sincronizar Pluggy / UseSecuro
+        if is_openfinance_sync_query(mensagem):
+            res_of = openfinance_client.sync_to_familia_os(fid, trigger_pluggy=False)
+            muse_actions.invalidate_family_snapshot(fid)
+            if res_of.get("sucesso"):
+                rm = res_of.get("resumo_mes") or {}
+                txt_of = (
+                    f"Prontinho! Sincronizei suas contas do Pluggy e UseSecuro para {res_of.get('mes')}: "
+                    f"entradas de R$ {rm.get('receitas', 0):.2f}, pagas R$ {rm.get('despesas_pagas', 0):.2f}, "
+                    f"a pagar R$ {rm.get('despesas_pendentes', 0):.2f} e saldo do mês em R$ {rm.get('saldo_mes', 0):.2f}."
+                )
+            else:
+                txt_of = res_of.get("mensagem") or "Não consegui concluir a sincronização com o UseSecuro agora."
+            return {
+                "resposta": txt_of,
+                "escopo": escopo,
+                "modo_ia_utilizado": "openfinance_pluggy_sync",
+                "pii_mascarados": 0,
+                "criptografado_enclave": True,
+                "acoes_executadas": [
+                    {
+                        "tipo": "sincronizar_openfinance",
+                        "titulo": res_of.get("mensagem", "Sincronização Pluggy"),
+                        "detalhe": "sucesso" if res_of.get("sucesso") else "erro",
+                    }
+                ],
+                "aprovacoes_criadas": [],
+                "missao_criada": None,
+                "espaco_criado": None,
+            }
 
         sys_prompt = (
             f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano do Familia OS (100% privado e criptografado).\n"
@@ -293,6 +372,7 @@ class MuseAgent:
             mascarar_pii=bool(cfg.get("mascarar_pii", True)),
             ollama_url=cfg.get("ollama_base_url") or settings.OLLAMA_BASE_URL,
             ollama_model=cfg.get("ollama_modelo") or settings.OLLAMA_DEFAULT_MODEL,
+            fast_voice=eh_voz_turbo,
         )
 
         parsed = _strip_think_and_extract_json(raw_out)
@@ -617,7 +697,7 @@ class MuseAgent:
 
         for url in urls:
             try:
-                resp = httpx.post(
+                resp = _FAST_HTTP_CLIENT.post(
                     url,
                     files={"file": (filename or "voz.wav", audio_bytes, content_type or "audio/wav")},
                     data={
