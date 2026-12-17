@@ -817,7 +817,11 @@ def get_safe_family_snapshot(familia_id: str) -> str:
                             TO_CHAR((NOW() AT TIME ZONE 'America/Belem')::date, 'MM/YYYY') AS mes_ano,
                             COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas_mes,
                             COALESCE(SUM(CASE WHEN tipo != 'receita' AND status = 'pago' THEN valor ELSE 0 END), 0) AS despesas_pagas_mes,
-                            COALESCE(SUM(CASE WHEN tipo != 'receita' AND status != 'pago' THEN valor ELSE 0 END), 0) AS despesas_pendentes_mes
+                            COALESCE(SUM(CASE WHEN tipo != 'receita' AND status != 'pago'
+                                AND descricao NOT ILIKE '%atualizar alguns limites%'
+                                AND descricao NOT ILIKE '%aumento de limite%'
+                                AND descricao NOT ILIKE '%novo limite%'
+                            THEN valor ELSE 0 END), 0) AS despesas_pendentes_mes
                         FROM familialm.transacoes_financeiras
                         WHERE familia_id = :fid
                           AND data_vencimento >= date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date)::date
@@ -847,6 +851,9 @@ def get_safe_family_snapshot(familia_id: str) -> str:
                         FROM familialm.transacoes_financeiras
                         WHERE familia_id = :fid
                           AND status != 'pago'
+                          AND descricao NOT ILIKE '%atualizar alguns limites%'
+                          AND descricao NOT ILIKE '%aumento de limite%'
+                          AND descricao NOT ILIKE '%novo limite%'
                           AND data_vencimento >= date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date)::date
                           AND data_vencimento < (date_trunc('month', (NOW() AT TIME ZONE 'America/Belem')::date) + INTERVAL '1 month')::date
                         ORDER BY data_vencimento ASC LIMIT 8
