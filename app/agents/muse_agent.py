@@ -183,7 +183,7 @@ class MuseAgent:
                 }
             )
             return {
-                "resposta": f"Criei um Espaço Muse sob medida para você no modo {escopo}!",
+                "resposta": f"Criei um Espaço inteligente sob medida para você no modo {escopo}!",
                 "acoes": acoes,
             }
 
@@ -262,7 +262,7 @@ class MuseAgent:
         hoje = date.today().isoformat()
 
         sys_prompt = (
-            f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano (estilo Muse, porém 100% privado e criptografado).\n"
+            f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano do Familia OS (100% privado e criptografado).\n"
             f"Data de hoje: {hoje}. Escopo ativo: {escopo.upper()} | Usuário: {unome} (perfil: {uperfil}).{dica_voz_live}\n"
             f"Memórias deste escopo:\n{mem_txt or '(nenhuma memória ainda)'}\n"
             f"{bloco_resumo_casa}{bloco_ha}{bloco_email}{bloco_cal}\n\n"
@@ -522,7 +522,7 @@ class MuseAgent:
             return muse_actions.create_or_save_space(req)
 
         sys_p = (
-            "Gere um Espaço personalizado (Muse Space) em JSON válido sem markdown extra:\n"
+            "Gere um Espaço personalizado do Familia OS em JSON válido sem markdown extra:\n"
             '{"titulo":"...","icone":"emoji","cor_tema":"#10b981","descricao":"...",'
             '"checklist":[{"id":"1","texto":"...","concluido":false},{"id":"2","texto":"...","concluido":false},{"id":"3","texto":"...","concluido":false}],'
             '"orcamento_meta":0.0,"notas":"dicas práticas em pt-BR"}'
@@ -543,7 +543,7 @@ class MuseAgent:
             "checklist": [
                 {"id": "1", "texto": "Mapear itens essenciais e responsáveis", "concluido": False},
                 {"id": "2", "texto": "Definir orçamento e prazos", "concluido": False},
-                {"id": "3", "texto": "Revisar progresso com o Muse", "concluido": False},
+                {"id": "3", "texto": "Revisar progresso com a Ev", "concluido": False},
             ],
             "orcamento_meta": 0.0,
             "notas": "Espaço protegido pelo Enclave Soberano do Familia OS.",
@@ -561,7 +561,7 @@ class MuseAgent:
         cfg = muse_store.get_config_and_salts(familia_id, usuario_id)["config"]
         snap = muse_actions.get_safe_family_snapshot(familia_id) if escopo == "familia" else ""
         sys_p = (
-            "Você é o Agente Muse executando uma Missão Autônoma em 2º Plano. "
+            "Você é a Assistente Ev do Familia OS executando uma Missão Autônoma em 2º Plano. "
             "Elabore um plano acionável, comparativo ou recomendação objetiva em pt-BR (máx 6 tópicos claros). "
             f"{('Contexto da casa: ' + snap) if snap else ''}"
         )

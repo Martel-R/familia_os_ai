@@ -307,7 +307,7 @@ class HomeAssistantClient:
         stop_words = {
             "a", "o", "as", "os", "da", "do", "de", "na", "no", "em", "um", "uma",
             "luz", "luzes", "lampada", "lampadas", "interruptor", "por", "favor", "pra", "mim",
-            "ev", "eve", "evi", "eva", "oi", "ei", "ok", "ola", "muse", "casa", "agora", "ja",
+            "ev", "eve", "evi", "eva", "oi", "ei", "ok", "ola", "casa", "agora", "ja",
             "desliga", "desligar", "desligue", "apaga", "apagar", "apague",
             "liga", "ligar", "ligue", "acende", "acender", "acenda",
         }

@@ -16,7 +16,7 @@ from app.db_migrations import run_multitenant_migrations
 from app.muse_router import muse_router
 
 app = FastAPI(
-    title="Familia OS - Muse Soberano & Agente IA",
+    title="Familia OS - Ev Soberana & Agente IA",
     description="Motor Agêntico Soberano Multi-Tenant (Chave Pessoal/Família, Enclave AES-256-GCM, PII Shield, Hash-Chain Audit, Faster-Whisper GPU e OCR).",
     version="2.0.0"
 )

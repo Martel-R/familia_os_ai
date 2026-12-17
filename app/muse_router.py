@@ -22,7 +22,7 @@ from app.models.schemas import (
     MuseTtsRequest,
 )
 
-muse_router = APIRouter(prefix="/api/muse", tags=["Muse Soberano & Criptografia E2EE"])
+muse_router = APIRouter(prefix="/api/muse", tags=["Ev Soberana & Criptografia E2EE"])
 
 
 def _sanitize_cfg_public(cfg_in: dict) -> dict:
@@ -34,7 +34,7 @@ def _sanitize_cfg_public(cfg_in: dict) -> dict:
     return cfg
 
 
-@muse_router.get("/overview", summary="Visão consolidada do Muse Soberano (Pessoal ou Família)")
+@muse_router.get("/overview", summary="Visão consolidada da Ev Soberana (Pessoal ou Família)")
 def obter_overview_muse(
     familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
     usuario_id: Optional[str] = Query(default=None),
@@ -68,7 +68,7 @@ def obter_overview_muse(
     }
 
 
-@muse_router.post("/config", summary="Atualizar configurações do Muse, Avatar Personalizável e Chave Zero-Knowledge")
+@muse_router.post("/config", summary="Atualizar configurações da Ev, Avatar Personalizável e Chave Zero-Knowledge")
 def salvar_config_muse(req: MuseConfigRequest):
     bundle = muse_store.save_config(req.model_dump(exclude_none=True))
     cfg = _sanitize_cfg_public(bundle["config"])
@@ -79,7 +79,7 @@ def salvar_config_muse(req: MuseConfigRequest):
     return {"salvo": True, "config": cfg, "perfil_pessoal": pessoal}
 
 
-@muse_router.get("/config", summary="Obter configurações e Avatar Personalizável do Muse")
+@muse_router.get("/config", summary="Obter configurações e Avatar Personalizável da Ev")
 def obter_config_muse(
     familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
     usuario_id: Optional[str] = Query(default=None),
@@ -115,7 +115,7 @@ def controlar_dispositivo_casa(req: MuseHomeControlRequest):
     )
 
 
-@muse_router.post("/agent", summary="Conversa Agêntica Muse Soberano com Escopo Pessoal/Família e Guardrails")
+@muse_router.post("/agent", summary="Conversa Agêntica da Ev com Escopo Pessoal/Família e Guardrails")
 def conversar_agente_muse(req: MuseAgentRequest):
     if not req.mensagem or not req.mensagem.strip():
         raise HTTPException(status_code=400, detail="A mensagem não pode estar vazia.")
@@ -138,7 +138,7 @@ def decidir_aprovacao(aprovacao_id: str, req: MuseApprovalDecideRequest):
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@muse_router.post("/missions", summary="Criar e iniciar Missão em 2º Plano do Muse")
+@muse_router.post("/missions", summary="Criar e iniciar Missão em 2º Plano da Ev")
 def criar_missao_muse(req: MuseMissionCreateRequest, background_tasks: BackgroundTasks):
     if not req.objetivo.strip():
         raise HTTPException(status_code=400, detail="O objetivo da missão é obrigatório.")
@@ -165,12 +165,12 @@ def criar_missao_muse(req: MuseMissionCreateRequest, background_tasks: Backgroun
     return missao
 
 
-@muse_router.post("/spaces", summary="Criar Muse Space sob medida (IA ou E2EE Zero-Knowledge)")
+@muse_router.post("/spaces", summary="Criar Espaço Inteligente sob medida (IA ou E2EE Zero-Knowledge)")
 def criar_espaco_muse(req: MuseSpaceCreateRequest):
     return muse_agent.generate_space_from_prompt(req.model_dump())
 
 
-@muse_router.patch("/spaces/{espaco_id}", summary="Atualizar checklist/conteúdo de um Muse Space")
+@muse_router.patch("/spaces/{espaco_id}", summary="Atualizar checklist/conteúdo de um Espaço Inteligente")
 def atualizar_espaco_muse(espaco_id: str, req: MuseSpaceUpdateRequest):
     try:
         return muse_actions.update_space(espaco_id, req.model_dump(exclude_none=True))
@@ -178,7 +178,7 @@ def atualizar_espaco_muse(espaco_id: str, req: MuseSpaceUpdateRequest):
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@muse_router.delete("/spaces/{espaco_id}", summary="Remover um Muse Space")
+@muse_router.delete("/spaces/{espaco_id}", summary="Remover um Espaço Inteligente")
 def excluir_espaco_muse(
     espaco_id: str, familia_id: Optional[str] = Query(default=None)
 ):

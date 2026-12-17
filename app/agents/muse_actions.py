@@ -181,7 +181,7 @@ def execute_domain_action(
             tipo = payload.get("tipo", "despesa_variavel")
             if tipo not in ("receita", "despesa_fixa", "despesa_variavel", "assinatura"):
                 tipo = "despesa_variavel"
-            desc = payload.get("descricao") or "Lançamento via Muse IA"
+            desc = payload.get("descricao") or "Lançamento via Ev IA"
             valor = float(payload.get("valor") or 0.0)
             venc = payload.get("data_vencimento") or hoje
             conn.execute(
@@ -198,7 +198,7 @@ def execute_domain_action(
             return f"Transação '{desc}' (R$ {valor:.2f}) lançada em Finanças."
 
         if tipo_acao == "criar_evento":
-            nome = payload.get("nome") or "Evento via Muse IA"
+            nome = payload.get("nome") or "Evento via Ev IA"
             dt = payload.get("data_evento") or f"{hoje}T19:00:00Z"
             local = payload.get("local") or ""
             orc = payload.get("orcamento_estimado")
@@ -221,7 +221,7 @@ def execute_domain_action(
             return f"Evento '{nome}' criado na Agenda da Família."
 
         if tipo_acao == "criar_tarefa_rotina":
-            tit = payload.get("titulo") or "Nova rotina via Muse"
+            tit = payload.get("titulo") or "Nova rotina via Ev"
             rec = payload.get("recorrencia") or "diaria"
             if rec not in ("unica", "diaria", "semanal", "mensal"):
                 rec = "diaria"
@@ -374,7 +374,7 @@ def create_or_save_space(data: Dict[str, Any]) -> Dict[str, Any]:
     escopo = "pessoal" if (data.get("escopo") == "pessoal" and data.get("usuario_id")) else "familia"
     uid = data.get("usuario_id")
     sid = str(uuid.uuid4())
-    titulo = data.get("titulo") or "Novo Espaço Muse"
+    titulo = data.get("titulo") or "Novo Espaço Ev"
     icone = data.get("icone") or "✨"
     cor = data.get("cor_tema") or "#10b981"
     desc = data.get("descricao") or ""
