@@ -737,7 +737,7 @@ class MuseStore:
                 if c["familia_id"] == fid
                 and c["escopo"] == escopo_norm
                 and (escopo_norm == "familia" or c.get("usuario_id") == usuario_id)
-            ][-30:]
+            ][-80:]
         else:
             with eng.begin() as conn:
                 if escopo_norm == "pessoal":
@@ -747,7 +747,7 @@ class MuseStore:
                                 """
                                 SELECT * FROM familialm.muse_conversas
                                 WHERE familia_id = :fid AND escopo = 'pessoal' AND usuario_id = :uid
-                                ORDER BY criado_em DESC LIMIT 30
+                                ORDER BY criado_em DESC LIMIT 80
                                 """
                             ),
                             {"fid": fid, "uid": usuario_id},
@@ -762,7 +762,7 @@ class MuseStore:
                                 """
                                 SELECT * FROM familialm.muse_conversas
                                 WHERE familia_id = :fid AND escopo = 'familia'
-                                ORDER BY criado_em DESC LIMIT 30
+                                ORDER BY criado_em DESC LIMIT 80
                                 """
                             ),
                             {"fid": fid},

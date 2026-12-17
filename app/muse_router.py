@@ -46,17 +46,21 @@ def obter_overview_muse(
         pessoal = dict(bundle["pessoal"])
         pessoal.pop("shred_salt_pessoal", None)
 
+    aprovacoes_pend = muse_actions.list_pending_approvals(familia_id)
+    conversas = muse_store.list_conversations(
+        familia_id, escopo=escopo_norm, usuario_id=usuario_id
+    )
     return {
         "escopo_ativo": escopo_norm,
         "config": cfg,
         "perfil_pessoal": pessoal,
-        "aprovacoes_pendentes": muse_actions.list_pending_approvals(familia_id),
+        "aprovacoes_pendentes": aprovacoes_pend,
         "missoes": muse_actions.list_missions(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
         "espacos": muse_actions.list_spaces(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
         "memorias": muse_store.list_memories(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
-        "conversas_recentes": muse_store.list_conversations(
-            familia_id, escopo=escopo_norm, usuario_id=usuario_id
-        ),
+        "conversas_recentes": conversas,
+        "conversas": conversas,
+        "aprovacoes": aprovacoes_pend,
         "auditoria": muse_actions.get_audit_summary(familia_id),
     }
 
