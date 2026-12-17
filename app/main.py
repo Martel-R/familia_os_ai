@@ -13,12 +13,15 @@ from app.models.schemas import (
 from app.agents.ocr_agent import ocr_agent
 from app.agents.sql_agent import sql_agent
 from app.db_migrations import run_multitenant_migrations
+from app.muse_router import muse_router
 
 app = FastAPI(
-    title="Familia OS - Agente IA",
-    description="Serviço isolado multi-tenant para OCR de cupons fiscais, análise de contracheques, extratos bancários, faturas de cartão e consultas em linguagem natural (Text-to-SQL).",
-    version="1.3.0"
+    title="Familia OS - Muse Soberano & Agente IA",
+    description="Motor Agêntico Soberano Multi-Tenant (Chave Pessoal/Família, Enclave AES-256-GCM, PII Shield, Hash-Chain Audit, Faster-Whisper GPU e OCR).",
+    version="2.0.0"
 )
+
+app.include_router(muse_router)
 
 @app.on_event("startup")
 def on_startup():
@@ -37,12 +40,16 @@ def health_check():
     return {
         "servico": "Familia OS - Agente IA",
         "status": "online",
-        "versao": "1.2.0",
+        "versao": "2.0.0",
         "endpoints": {
             "ocr_cupom": "/api/ocr/receipt",
             "ocr_contracheque": "/api/ocr/payslip",
             "ocr_documento_financeiro": "/api/ocr/financial-doc",
             "chat_sql": "/api/chat",
+            "muse_overview": "/api/muse/overview",
+            "muse_agent": "/api/muse/agent",
+            "muse_transcribe": "/api/muse/transcribe",
+            "muse_audit": "/api/muse/security/verify-audit",
             "docs": "/docs"
         }
     }

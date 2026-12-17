@@ -1,0 +1,202 @@
+from typing import Optional
+
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile
+
+from app.agents import muse_actions
+from app.agents.muse_agent import muse_agent
+from app.agents.muse_store import muse_store
+from app.config import settings
+from app.models.schemas import (
+    MuseAgentRequest,
+    MuseApprovalDecideRequest,
+    MuseConfigRequest,
+    MuseCryptoShredRequest,
+    MuseMemoryCreateRequest,
+    MuseMissionCreateRequest,
+    MuseSpaceCreateRequest,
+    MuseSpaceUpdateRequest,
+)
+
+muse_router = APIRouter(prefix="/api/muse", tags=["Muse Soberano & Criptografia E2EE"])
+
+
+@muse_router.get("/overview", summary="Visão consolidada do Muse Soberano (Pessoal ou Família)")
+def obter_overview_muse(
+    familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
+    usuario_id: Optional[str] = Query(default=None),
+    escopo: str = Query(default="familia"),
+):
+    escopo_norm = "pessoal" if (escopo == "pessoal" and usuario_id) else "familia"
+    bundle = muse_store.get_config_and_salts(familia_id, usuario_id)
+    cfg = dict(bundle["config"])
+    cfg.pop("shred_salt_familia", None)
+    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+
+    pessoal = None
+    if bundle["pessoal"]:
+        pessoal = dict(bundle["pessoal"])
+        pessoal.pop("shred_salt_pessoal", None)
+
+    return {
+        "escopo_ativo": escopo_norm,
+        "config": cfg,
+        "perfil_pessoal": pessoal,
+        "aprovacoes_pendentes": muse_actions.list_pending_approvals(familia_id),
+        "missoes": muse_actions.list_missions(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
+        "espacos": muse_actions.list_spaces(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
+        "memorias": muse_store.list_memories(familia_id, escopo=escopo_norm, usuario_id=usuario_id),
+        "conversas_recentes": muse_store.list_conversations(
+            familia_id, escopo=escopo_norm, usuario_id=usuario_id
+        ),
+        "auditoria": muse_actions.get_audit_summary(familia_id),
+    }
+
+
+@muse_router.post("/config", summary="Atualizar configurações do Muse, Avatar Personalizável e Chave Zero-Knowledge")
+def salvar_config_muse(req: MuseConfigRequest):
+    bundle = muse_store.save_config(req.model_dump(exclude_none=True))
+    cfg = dict(bundle["config"])
+    cfg.pop("shred_salt_familia", None)
+    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    pessoal = None
+    if bundle["pessoal"]:
+        pessoal = dict(bundle["pessoal"])
+        pessoal.pop("shred_salt_pessoal", None)
+    return {"salvo": True, "config": cfg, "perfil_pessoal": pessoal}
+
+
+@muse_router.get("/config", summary="Obter configurações e Avatar Personalizável do Muse")
+def obter_config_muse(
+    familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
+    usuario_id: Optional[str] = Query(default=None),
+):
+    bundle = muse_store.get_config_and_salts(familia_id, usuario_id)
+    cfg = dict(bundle["config"])
+    cfg.pop("shred_salt_familia", None)
+    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    pessoal = None
+    if bundle["pessoal"]:
+        pessoal = dict(bundle["pessoal"])
+        pessoal.pop("shred_salt_pessoal", None)
+    return {"config": cfg, "perfil_pessoal": pessoal}
+
+
+@muse_router.post("/agent", summary="Conversa Agêntica Muse Soberano com Escopo Pessoal/Família e Guardrails")
+def conversar_agente_muse(req: MuseAgentRequest):
+    if not req.mensagem or not req.mensagem.strip():
+        raise HTTPException(status_code=400, detail="A mensagem não pode estar vazia.")
+    return muse_agent.run_agent(req.model_dump())
+
+
+@muse_router.post("/approvals/{aprovacao_id}/decide", summary="Aprovar ou recusar ação sensível pendente")
+def decidir_aprovacao(aprovacao_id: str, req: MuseApprovalDecideRequest):
+    try:
+        return muse_actions.decide_approval(
+            aprovacao_id=aprovacao_id,
+            familia_id=req.familia_id or settings.DEFAULT_FAMILIA_ID,
+            decisao=req.decisao,
+            decidido_por=req.decidido_por or "Admin",
+            perfil_decisor=req.perfil_decisor or "pai_admin",
+        )
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@muse_router.post("/missions", summary="Criar e iniciar Missão em 2º Plano do Muse")
+def criar_missao_muse(req: MuseMissionCreateRequest, background_tasks: BackgroundTasks):
+    if not req.objetivo.strip():
+        raise HTTPException(status_code=400, detail="O objetivo da missão é obrigatório.")
+    fid = req.familia_id or settings.DEFAULT_FAMILIA_ID
+    escopo_norm = "pessoal" if (req.escopo == "pessoal" and req.usuario_id) else "familia"
+    missao = muse_actions.create_mission_record(
+        familia_id=fid,
+        titulo=req.titulo or req.objetivo[:70],
+        objetivo=req.objetivo,
+        escopo=escopo_norm,
+        usuario_id=req.usuario_id,
+        criado_por_nome=req.criado_por_nome or "Família",
+        tipo_missao=req.tipo_missao,
+        origem=req.origem,
+    )
+    background_tasks.add_task(
+        muse_agent.execute_background_mission,
+        missao["id"],
+        fid,
+        escopo_norm,
+        req.usuario_id,
+        req.objetivo,
+    )
+    return missao
+
+
+@muse_router.post("/spaces", summary="Criar Muse Space sob medida (IA ou E2EE Zero-Knowledge)")
+def criar_espaco_muse(req: MuseSpaceCreateRequest):
+    return muse_agent.generate_space_from_prompt(req.model_dump())
+
+
+@muse_router.patch("/spaces/{espaco_id}", summary="Atualizar checklist/conteúdo de um Muse Space")
+def atualizar_espaco_muse(espaco_id: str, req: MuseSpaceUpdateRequest):
+    try:
+        return muse_actions.update_space(espaco_id, req.model_dump(exclude_none=True))
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@muse_router.delete("/spaces/{espaco_id}", summary="Remover um Muse Space")
+def excluir_espaco_muse(
+    espaco_id: str, familia_id: Optional[str] = Query(default=None)
+):
+    return muse_actions.delete_space(espaco_id, familia_id=familia_id)
+
+
+@muse_router.post("/memories", summary="Registrar memória manual ou E2EE no escopo Pessoal ou Família")
+def criar_memoria_muse(req: MuseMemoryCreateRequest):
+    if not req.conteudo.strip():
+        raise HTTPException(status_code=400, detail="O conteúdo da memória não pode estar vazio.")
+    return muse_store.add_memory(
+        familia_id=req.familia_id or settings.DEFAULT_FAMILIA_ID,
+        conteudo=req.conteudo,
+        escopo=req.escopo,
+        usuario_id=req.usuario_id,
+        categoria=req.categoria,
+        criptografado_e2ee=req.criptografado_e2ee,
+        origem=req.origem,
+    )
+
+
+@muse_router.delete("/memories/{memoria_id}", summary="Esquecimento Real (Hard Delete com comprovante SHA-256)")
+def esquecer_memoria_muse(
+    memoria_id: str,
+    familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
+    usuario_id: Optional[str] = Query(default=None),
+):
+    return muse_store.delete_memory(memoria_id, familia_id=familia_id, usuario_id=usuario_id)
+
+
+@muse_router.post("/security/crypto-shred", summary="Autodestruição Criptográfica (Rotação de Chave + Purge Físico)")
+def executar_crypto_shredding(req: MuseCryptoShredRequest):
+    return muse_store.crypto_shred(
+        familia_id=req.familia_id or settings.DEFAULT_FAMILIA_ID,
+        alvo=req.alvo,
+        usuario_id=req.usuario_id,
+        ator=req.ator or "usuario_soberano",
+    )
+
+
+@muse_router.get("/security/verify-audit", summary="Verificação matemática da trilha Hash-Chain SHA-256")
+def verificar_auditoria(familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID)):
+    return muse_actions.get_audit_summary(familia_id)
+
+
+@muse_router.post("/transcribe", summary="Transcrição privada de voz via Faster-Whisper GPU Local")
+async def transcrever_voz_muse(file: UploadFile = File(...)):
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Arquivo de áudio vazio.")
+    return muse_agent.transcribe_audio_private(
+        audio_bytes=audio_bytes,
+        filename=file.filename or "voz.webm",
+        content_type=file.content_type or "audio/webm",
+    )

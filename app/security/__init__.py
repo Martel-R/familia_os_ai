@@ -1,0 +1,47 @@
+from app.security.crypto_engine import (
+    ENCLAVE_PREFIX,
+    SHREDDED_PLACEHOLDER,
+    ZK_DEFAULT_ITERATIONS,
+    ZK_PREFIX,
+    ZK_VERIFIER_MAGIC,
+    create_zk_verifier,
+    decrypt_enclave,
+    decrypt_zk_v1,
+    derive_enclave_key,
+    derive_zk_key_v1,
+    encrypt_enclave,
+    encrypt_zk_v1,
+    generate_shred_salt,
+    generate_zk_salt_b64,
+    verify_zk_verifier,
+)
+from app.security.pii_shield import sanitize_pii
+from app.security.audit_chain import (
+    GENESIS_HASH,
+    compute_audit_hash,
+    registrar_evento_auditoria,
+    verificar_integridade_auditoria,
+)
+
+__all__ = [
+    "ENCLAVE_PREFIX",
+    "ZK_PREFIX",
+    "SHREDDED_PLACEHOLDER",
+    "ZK_VERIFIER_MAGIC",
+    "ZK_DEFAULT_ITERATIONS",
+    "derive_enclave_key",
+    "encrypt_enclave",
+    "decrypt_enclave",
+    "generate_zk_salt_b64",
+    "generate_shred_salt",
+    "derive_zk_key_v1",
+    "encrypt_zk_v1",
+    "decrypt_zk_v1",
+    "create_zk_verifier",
+    "verify_zk_verifier",
+    "sanitize_pii",
+    "GENESIS_HASH",
+    "compute_audit_hash",
+    "registrar_evento_auditoria",
+    "verificar_integridade_auditoria",
+]

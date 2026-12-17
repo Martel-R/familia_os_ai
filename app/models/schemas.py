@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 class ItemExtraido(BaseModel):
@@ -93,3 +93,107 @@ class AvaliacaoClinicaResponse(BaseModel):
     resumo_clinico: str = Field(description="Síntese clínica e preventiva dos achados laboratoriais, métricas e histórico de saúde, destacando tendências e possíveis problemas a investigar.")
     orientacoes_medico: str = Field(description="Guia prático com perguntas-chave, tópicos prioritários e condutas para a família conversar com o médico na próxima consulta.")
     nivel_alerta: str = Field(default="normal", description="'baixo', 'moderado' ou 'alto'")
+
+
+# =====================================================================
+# SCHEMAS DO MOTOR AGÊNTICO MUSE SOBERANO v2.0
+# =====================================================================
+
+class MuseConfigRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    ator: Optional[str] = Field(default="usuario_familia")
+    salt_b64: Optional[str] = None
+    iteracoes: Optional[int] = None
+    verificador_zk: Optional[str] = None
+    modo_ia_soberana: Optional[str] = None
+    ollama_base_url: Optional[str] = None
+    ollama_modelo: Optional[str] = None
+    mascarar_pii: Optional[bool] = None
+    exigir_aprovacao_acoes: Optional[bool] = None
+    limite_aprovacao_financeira: Optional[float] = None
+    nome_agente: Optional[str] = None
+    personalidade_agente: Optional[str] = None
+    voz_preferida: Optional[str] = None
+    avatar_estilo: Optional[str] = None
+    avatar_config: Optional[Dict[str, Any]] = None
+    nome_muse_pessoal: Optional[str] = None
+    voz_muse_pessoal: Optional[str] = None
+    avatar_muse_pessoal: Optional[Dict[str, Any]] = None
+    perfil_pessoal: Optional[Dict[str, Any]] = None
+
+
+class MuseAgentRequest(BaseModel):
+    mensagem: str
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    usuario_nome: Optional[str] = Field(default="Membro da Família")
+    usuario_perfil: Optional[str] = Field(default="pai_admin")
+    escopo: str = Field(default="familia", description="'pessoal' ou 'familia'")
+    superficie: str = Field(default="web", description="'web', 'android', 'voz' ou 'whatsapp'")
+    modo_ia: Optional[str] = None
+
+
+class MuseApprovalDecideRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    decisao: str = Field(description="'aprovar' ou 'recusar'")
+    decidido_por: Optional[str] = Field(default="Administrador da Família")
+    perfil_decisor: str = Field(default="pai_admin")
+
+
+class MuseMissionCreateRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    escopo: str = Field(default="familia")
+    criado_por_nome: Optional[str] = Field(default="Família")
+    titulo: Optional[str] = None
+    objetivo: str
+    tipo_missao: str = Field(default="plano_acao")
+    origem: str = Field(default="web")
+
+
+class MuseSpaceCreateRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    escopo: str = Field(default="familia")
+    prompt: Optional[str] = None
+    prompt_origem: Optional[str] = None
+    titulo: Optional[str] = None
+    icone: Optional[str] = None
+    cor_tema: Optional[str] = None
+    descricao: Optional[str] = None
+    criptografado_e2ee: bool = False
+    dados_estruturados: Optional[Dict[str, Any]] = None
+    conteudo_e2ee: Optional[str] = None
+    checklist: Optional[List[Dict[str, Any]]] = None
+    orcamento_meta: Optional[float] = None
+    notas: Optional[str] = None
+
+
+class MuseSpaceUpdateRequest(BaseModel):
+    familia_id: Optional[str] = None
+    usuario_id: Optional[str] = None
+    titulo: Optional[str] = None
+    icone: Optional[str] = None
+    cor_tema: Optional[str] = None
+    descricao: Optional[str] = None
+    criptografado_e2ee: Optional[bool] = None
+    dados_estruturados: Optional[Dict[str, Any]] = None
+    conteudo_e2ee: Optional[str] = None
+
+
+class MuseMemoryCreateRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    escopo: str = Field(default="familia")
+    categoria: str = Field(default="preferencia")
+    conteudo: str
+    criptografado_e2ee: bool = False
+    origem: str = Field(default="manual")
+
+
+class MuseCryptoShredRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    alvo: str = Field(default="pessoal", description="'pessoal' ou 'familia'")
+    ator: Optional[str] = Field(default="usuario_soberano")

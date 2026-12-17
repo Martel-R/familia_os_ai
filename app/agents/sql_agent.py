@@ -1,15 +1,62 @@
-from typing import Optional, Dict, Any
+import re
+from typing import Optional, Dict, Any, Tuple
 from langchain_community.utilities import SQLDatabase
 from langchain_community.agent_toolkits import create_sql_agent
 from langchain_google_genai import ChatGoogleGenerativeAI
 from app.config import settings
 
+
+FORBIDDEN_SQL_TABLES: Tuple[str, ...] = (
+    "cofre_credenciais",
+    "seguranca_criptografia",
+)
+
+ALLOWED_SQL_TABLES: Tuple[str, ...] = (
+    "familias",
+    "usuarios",
+    "inventario_itens",
+    "historico_manutencoes",
+    "agenda_contatos",
+    "transacoes_financeiras",
+    "tarefas_rotinas",
+    "eventos",
+    "compras_recibos",
+    "compras_itens_extraidos",
+)
+
+
 class SQLAgent:
     def __init__(self, db_url: Optional[str] = None, api_key: Optional[str] = None):
         self.db_url = db_url or settings.SUPABASE_DB_URL
         self.api_key = api_key or settings.GOOGLE_API_KEY
+        self.include_tables = [
+            tbl for tbl in ALLOWED_SQL_TABLES if tbl not in FORBIDDEN_SQL_TABLES
+        ]
+
+    @staticmethod
+    def contem_tabela_bloqueada(texto: str) -> bool:
+        if not texto:
+            return False
+        normalizado = texto.lower()
+        padroes_proibidos = (
+            r"\bcofre_credenciais\b",
+            r"\bseguranca_criptografia\b",
+            r"cofre[\s_\-]*credenciais",
+            r"seguran[cç]a[\s_\-]*criptografia",
+        )
+        return any(re.search(padrao, normalizado) for padrao in padroes_proibidos)
 
     def responder(self, pergunta: str, familia_id: Optional[str] = None) -> Dict[str, Any]:
+        if self.contem_tabela_bloqueada(pergunta):
+            return {
+                "resposta": (
+                    "Bloqueio de Segurança Soberana: o acesso às tabelas protegidas "
+                    "(cofre_credenciais e seguranca_criptografia) é estritamente proibido."
+                ),
+                "consulta_realizada": None,
+                "bloqueado_seguranca": True,
+            }
+
         if not self.api_key:
             return {
                 "resposta": "A chave GOOGLE_API_KEY não foi configurada. Por favor, adicione-a ao arquivo .env.",
@@ -25,22 +72,14 @@ class SQLAgent:
         tenant_id = familia_id or settings.DEFAULT_FAMILIA_ID
 
         try:
-            # Conexão direta com PostgreSQL mapeando o schema familialm
+            tabelas_seguras = [
+                tbl for tbl in self.include_tables if tbl not in FORBIDDEN_SQL_TABLES
+            ]
+            # Conexão direta com PostgreSQL mapeando o schema familialm sem tabelas sensíveis
             db = SQLDatabase.from_uri(
                 self.db_url,
                 schema="familialm",
-                include_tables=[
-                    "familias",
-                    "usuarios",
-                    "inventario_itens",
-                    "historico_manutencoes",
-                    "agenda_contatos",
-                    "transacoes_financeiras",
-                    "tarefas_rotinas",
-                    "eventos",
-                    "compras_recibos",
-                    "compras_itens_extraidos"
-                ]
+                include_tables=tabelas_seguras,
             )
 
             llm = ChatGoogleGenerativeAI(
@@ -56,6 +95,8 @@ class SQLAgent:
                 f"REGRA DE ISOLAMENTO MULTI-TENANT OBRIGATÓRIA: Sempre filtre os registros pela família ativa "
                 f"usando `WHERE (familia_id = '{tenant_id}' OR familia_id IS NULL)`. "
                 "Nunca retorne dados de outro `familia_id`. "
+                "PROIBIÇÃO ABSOLUTA DE SEGURANÇA: Jamais consulte, mencione ou tente acessar "
+                "`cofre_credenciais` ou `seguranca_criptografia`. "
                 "Responda sempre em Português do Brasil (pt-BR) de forma amigável, clara e concisa."
             )
 
