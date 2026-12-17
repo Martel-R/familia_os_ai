@@ -38,11 +38,11 @@ class Settings:
     OLLAMA_DEFAULT_MODEL: str = os.getenv("OLLAMA_DEFAULT_MODEL", "qwen3:8b")
     WHISPER_PRIMARY_URL: str = os.getenv(
         "WHISPER_PRIMARY_URL",
-        "https://whisper.raevan.com.br/v1/audio/transcriptions",
+        "http://192.168.1.116:8092/v1/audio/transcriptions",
     )
     WHISPER_FALLBACK_URL: str = os.getenv(
         "WHISPER_FALLBACK_URL",
-        "http://192.168.1.116:8092/v1/audio/transcriptions",
+        "https://whisper.raevan.com.br/v1/audio/transcriptions",
     )
     HA_BASE_URL: str = os.getenv("HA_BASE_URL", "https://ha.raevan.com.br")
     HA_FALLBACK_URL: str = os.getenv("HA_FALLBACK_URL", "http://192.168.1.116:8123")

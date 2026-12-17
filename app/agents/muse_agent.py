@@ -534,23 +534,44 @@ class MuseAgent:
             resultado_texto=res_txt,
         )
 
+    _ALUCINACOES_WHISPER = (
+        "obrigado por assistir",
+        "obrigada por assistir",
+        "legendas pela comunidade",
+        "amara.org",
+        "inscreva-se no canal",
+        "deixe seu like",
+    )
+
     def transcribe_audio_private(
         self, audio_bytes: bytes, filename: str, content_type: str
     ) -> Dict[str, Any]:
-        urls = [settings.WHISPER_PRIMARY_URL, settings.WHISPER_FALLBACK_URL]
+        candidatas = [
+            "http://192.168.1.116:8092/v1/audio/transcriptions",
+            settings.WHISPER_PRIMARY_URL,
+            settings.WHISPER_FALLBACK_URL,
+        ]
+        urls = list(dict.fromkeys(u for u in candidatas if u))
+        timeout_rapido = httpx.Timeout(connect=1.8, read=8.0, write=5.0, pool=2.0)
+
         for url in urls:
-            if not url:
-                continue
             try:
                 resp = httpx.post(
                     url,
-                    files={"file": (filename or "voz.webm", audio_bytes, content_type or "audio/webm")},
-                    data={"model": "large-v3-turbo", "language": "pt"},
-                    timeout=30.0,
+                    files={"file": (filename or "voz.wav", audio_bytes, content_type or "audio/wav")},
+                    data={
+                        "model": "large-v3-turbo",
+                        "language": "pt",
+                        "prompt": "Conversa em português com a assistente Ev.",
+                    },
+                    timeout=timeout_rapido,
                 )
                 if resp.status_code == 200:
                     j = resp.json()
                     texto = (j.get("text") or j.get("texto") or "").strip()
+                    low = texto.lower()
+                    if any(aluc in low for aluc in self._ALUCINACOES_WHISPER):
+                        texto = ""
                     return {
                         "texto": texto,
                         "motor": "faster-whisper-gpu-privado",
