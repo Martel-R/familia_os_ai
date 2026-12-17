@@ -547,6 +547,7 @@ class MuseAgent:
         self, audio_bytes: bytes, filename: str, content_type: str
     ) -> Dict[str, Any]:
         candidatas = [
+            "https://ollama.raevan.com.br/v1/audio/transcriptions",
             "http://192.168.1.116:8092/v1/audio/transcriptions",
             settings.WHISPER_PRIMARY_URL,
             settings.WHISPER_FALLBACK_URL,
