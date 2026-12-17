@@ -121,6 +121,15 @@ class MuseConfigRequest(BaseModel):
     voz_muse_pessoal: Optional[str] = None
     avatar_muse_pessoal: Optional[Dict[str, Any]] = None
     perfil_pessoal: Optional[Dict[str, Any]] = None
+    ha_base_url: Optional[str] = None
+    ha_token: Optional[str] = None
+
+
+class MuseHomeControlRequest(BaseModel):
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    acao: str = Field(default="toggle", description="'turn_on', 'turn_off', 'toggle', 'open_cover', 'close_cover'")
+    alvo: str = Field(description="entity_id ou nome do dispositivo (ex: 'switch.luz_da_sala_switch_1' ou 'luz da lateral')")
+    temperatura: Optional[float] = None
 
 
 class MuseAgentRequest(BaseModel):

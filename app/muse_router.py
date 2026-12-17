@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile
 
 from app.agents import muse_actions
+from app.agents.home_assistant_client import ha_client
 from app.agents.muse_agent import muse_agent
 from app.agents.muse_store import muse_store
 from app.config import settings
@@ -11,6 +12,7 @@ from app.models.schemas import (
     MuseApprovalDecideRequest,
     MuseConfigRequest,
     MuseCryptoShredRequest,
+    MuseHomeControlRequest,
     MuseMemoryCreateRequest,
     MuseMissionCreateRequest,
     MuseSpaceCreateRequest,
@@ -18,6 +20,15 @@ from app.models.schemas import (
 )
 
 muse_router = APIRouter(prefix="/api/muse", tags=["Muse Soberano & Criptografia E2EE"])
+
+
+def _sanitize_cfg_public(cfg_in: dict) -> dict:
+    cfg = dict(cfg_in)
+    cfg.pop("shred_salt_familia", None)
+    ha_enc = cfg.pop("ha_token_enc", "")
+    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    cfg["ha_conectado"] = bool(ha_enc or settings.HA_TOKEN)
+    return cfg
 
 
 @muse_router.get("/overview", summary="Visão consolidada do Muse Soberano (Pessoal ou Família)")
@@ -28,9 +39,7 @@ def obter_overview_muse(
 ):
     escopo_norm = "pessoal" if (escopo == "pessoal" and usuario_id) else "familia"
     bundle = muse_store.get_config_and_salts(familia_id, usuario_id)
-    cfg = dict(bundle["config"])
-    cfg.pop("shred_salt_familia", None)
-    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    cfg = _sanitize_cfg_public(bundle["config"])
 
     pessoal = None
     if bundle["pessoal"]:
@@ -55,9 +64,7 @@ def obter_overview_muse(
 @muse_router.post("/config", summary="Atualizar configurações do Muse, Avatar Personalizável e Chave Zero-Knowledge")
 def salvar_config_muse(req: MuseConfigRequest):
     bundle = muse_store.save_config(req.model_dump(exclude_none=True))
-    cfg = dict(bundle["config"])
-    cfg.pop("shred_salt_familia", None)
-    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    cfg = _sanitize_cfg_public(bundle["config"])
     pessoal = None
     if bundle["pessoal"]:
         pessoal = dict(bundle["pessoal"])
@@ -71,14 +78,34 @@ def obter_config_muse(
     usuario_id: Optional[str] = Query(default=None),
 ):
     bundle = muse_store.get_config_and_salts(familia_id, usuario_id)
-    cfg = dict(bundle["config"])
-    cfg.pop("shred_salt_familia", None)
-    cfg["zk_configurado"] = bool(cfg.get("verificador_zk"))
+    cfg = _sanitize_cfg_public(bundle["config"])
     pessoal = None
     if bundle["pessoal"]:
         pessoal = dict(bundle["pessoal"])
         pessoal.pop("shred_salt_pessoal", None)
     return {"config": cfg, "perfil_pessoal": pessoal}
+
+
+@muse_router.get("/home/devices", summary="Listar dispositivos reais da Casa Inteligente (Home Assistant)")
+def listar_dispositivos_casa(familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID)):
+    conectado = ha_client.is_configured(familia_id)
+    dispositivos = ha_client.list_smart_devices(familia_id) if conectado else []
+    return {
+        "conectado": conectado,
+        "total": len(dispositivos),
+        "dispositivos": dispositivos,
+    }
+
+
+@muse_router.post("/home/control", summary="Acionar dispositivo real da Casa Inteligente (Home Assistant)")
+def controlar_dispositivo_casa(req: MuseHomeControlRequest):
+    fid = req.familia_id or settings.DEFAULT_FAMILIA_ID
+    return ha_client.execute_home_action(
+        familia_id=fid,
+        acao=req.acao,
+        alvo=req.alvo,
+        temperatura=req.temperatura,
+    )
 
 
 @muse_router.post("/agent", summary="Conversa Agêntica Muse Soberano com Escopo Pessoal/Família e Guardrails")

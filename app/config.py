@@ -44,6 +44,9 @@ class Settings:
         "WHISPER_FALLBACK_URL",
         "http://192.168.1.116:8092/v1/audio/transcriptions",
     )
+    HA_BASE_URL: str = os.getenv("HA_BASE_URL", "https://ha.raevan.com.br")
+    HA_FALLBACK_URL: str = os.getenv("HA_FALLBACK_URL", "http://192.168.1.116:8123")
+    HA_TOKEN: str = os.getenv("HA_TOKEN", "")
     DEFAULT_FAMILIA_ID: str = "00000000-0000-0000-0000-000000000001"
     PORT: int = int(os.getenv("PORT", "8000"))
 

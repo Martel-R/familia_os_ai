@@ -84,6 +84,8 @@ class MuseStore:
             "voz_preferida": "pt-BR-Francisca",
             "avatar_estilo": "corujinha",
             "avatar_config": dict(DEFAULT_AVATAR_FAMILIA),
+            "ha_base_url": settings.HA_BASE_URL,
+            "ha_token_enc": "",
         }
 
     def _default_perfil_pessoal(self, usuario_id: str) -> Dict[str, Any]:
@@ -227,12 +229,27 @@ class MuseStore:
             "voz_preferida",
             "avatar_estilo",
             "avatar_config",
+            "ha_base_url",
         ]
         alterados = []
         for c in campos_cfg:
             if payload.get(c) is not None:
                 cfg[c] = payload[c]
                 alterados.append(c)
+
+        if payload.get("ha_token") is not None:
+            raw_tok = str(payload.get("ha_token") or "").strip()
+            cfg["ha_token_enc"] = (
+                encrypt_enclave(
+                    raw_tok,
+                    familia_id=fid,
+                    escopo="familia",
+                    shred_salt=cfg.get("shred_salt_familia") or "default",
+                )
+                if raw_tok
+                else ""
+            )
+            alterados.append("ha_token_enc")
 
         pessoal_in = payload.get("perfil_pessoal") or {}
         nome_p = payload.get("nome_muse_pessoal") or pessoal_in.get("nome_muse_pessoal")
@@ -285,6 +302,8 @@ class MuseStore:
                         voz_preferida = :voz_preferida,
                         avatar_estilo = :avatar_estilo,
                         avatar_config = CAST(:avatar_config AS jsonb),
+                        ha_base_url = :ha_base_url,
+                        ha_token_enc = :ha_token_enc,
                         atualizado_em = timezone('utc'::text, now())
                     WHERE familia_id = :fid
                     """

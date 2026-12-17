@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from app.agents import muse_actions
+from app.agents.home_assistant_client import ha_client, is_home_automation_query
 from app.agents.muse_store import muse_store
 from app.agents.sql_agent import SQLAgent
 from app.config import settings
@@ -230,21 +231,28 @@ class MuseAgent:
         )
         fam_snap = muse_actions.get_safe_family_snapshot(fid) if escopo == "familia" else ""
         bloco_resumo_casa = f"Resumo operacional da casa:\n{fam_snap}" if fam_snap else ""
+        ha_snap = (
+            ha_client.format_devices_for_prompt(fid)
+            if is_home_automation_query(mensagem) and ha_client.is_configured(fid)
+            else ""
+        )
+        bloco_ha = f"\n{ha_snap}\n" if ha_snap else ""
         hoje = date.today().isoformat()
 
         sys_prompt = (
             f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano (estilo Muse, porém 100% privado e criptografado).\n"
             f"Data de hoje: {hoje}. Escopo ativo: {escopo.upper()} | Usuário: {unome} (perfil: {uperfil}).\n"
             f"Memórias deste escopo:\n{mem_txt or '(nenhuma memória ainda)'}\n"
-            f"{bloco_resumo_casa}\n\n"
+            f"{bloco_resumo_casa}{bloco_ha}\n\n"
             "Responda SEMPRE em JSON válido (sem markdown extra) no formato:\n"
             "{\n"
             '  "resposta": "sua resposta calorosa, útil e objetiva em pt-BR",\n'
             '  "acoes": [\n'
-            '    {"tipo": "salvar_memoria|criar_transacao|criar_evento|criar_tarefa_rotina|adicionar_item_inventario|criar_espaco|criar_missao", "dados": {...}}\n'
+            '    {"tipo": "controlar_casa|salvar_memoria|criar_transacao|criar_evento|criar_tarefa_rotina|adicionar_item_inventario|criar_espaco|criar_missao", "dados": {...}}\n'
             "  ]\n"
             "}\n"
             "Exemplos de 'dados' por tipo:\n"
+            "- controlar_casa: {\"acao\": \"turn_off|turn_on|toggle\", \"alvo\": \"entity_id exato da lista acima ou 'todas_luzes' ou nome do cômodo\", \"temperatura\": 23}\n"
             "- salvar_memoria: {\"conteudo\": \"...\", \"categoria\": \"preferencia\"}\n"
             "- criar_transacao: {\"descricao\": \"Mercado\", \"valor\": 140.0, \"tipo\": \"despesa_variavel\", \"data_vencimento\": \"AAAA-MM-DD\"}\n"
             "- criar_evento: {\"nome\": \"Pediatra\", \"data_evento\": \"AAAA-MM-DDTHH:MM:00Z\", \"local\": \"Clínica\", \"orcamento_estimado\": 0}\n"
@@ -281,6 +289,7 @@ class MuseAgent:
 
         exigir_aprov = bool(cfg.get("exigir_aprovacao_acoes", True))
         eh_filho = uperfil == "filho_membro"
+        executou_casa = False
 
         for ac in acoes_lista:
             if not isinstance(ac, dict):
@@ -288,7 +297,29 @@ class MuseAgent:
             tipo = ac.get("tipo") or ""
             dados = ac.get("dados") or {}
 
-            if tipo == "salvar_memoria" and dados.get("conteudo"):
+            if tipo == "controlar_casa":
+                executou_casa = True
+                res_ha = ha_client.execute_home_action(
+                    familia_id=fid,
+                    acao=str(dados.get("acao") or "toggle"),
+                    alvo=str(dados.get("alvo") or mensagem),
+                    temperatura=dados.get("temperatura"),
+                )
+                acoes_executadas.append(
+                    {
+                        "tipo": "controlar_casa",
+                        "titulo": res_ha["mensagem"],
+                        "detalhe": "sucesso" if res_ha.get("sucesso") else "aviso",
+                    }
+                )
+                if not res_ha.get("sucesso"):
+                    resposta_texto = res_ha["mensagem"]
+                elif res_ha.get("nomes"):
+                    nomes_ha = ", ".join(res_ha["nomes"])
+                    if nomes_ha.lower() not in resposta_texto.lower():
+                        resposta_texto = f"{res_ha['mensagem']} {resposta_texto}".strip()
+
+            elif tipo == "salvar_memoria" and dados.get("conteudo"):
                 mem = muse_store.add_memory(
                     familia_id=fid,
                     conteudo=str(dados["conteudo"]),
@@ -368,6 +399,25 @@ class MuseAgent:
                 else:
                     det = muse_actions.execute_domain_action(fid, tipo, dados)
                     acoes_executadas.append({"tipo": tipo, "titulo": det, "detalhe": "executada"})
+
+        # Garantia determinística: se o usuário pediu ligar/desligar luz/AC e o LLM não emitiu controlar_casa
+        if not executou_casa and ha_client.is_configured(fid):
+            direct_ha = ha_client.detect_direct_intent(mensagem)
+            if direct_ha:
+                res_ha = ha_client.execute_home_action(
+                    familia_id=fid,
+                    acao=direct_ha["acao"],
+                    alvo=direct_ha["alvo"],
+                    temperatura=direct_ha.get("temperatura"),
+                )
+                acoes_executadas.append(
+                    {
+                        "tipo": "controlar_casa",
+                        "titulo": res_ha["mensagem"],
+                        "detalhe": "sucesso" if res_ha.get("sucesso") else "aviso",
+                    }
+                )
+                resposta_texto = res_ha["mensagem"]
 
         muse_store.add_conversation_turn(
             familia_id=fid,

@@ -342,6 +342,12 @@ CREATE TABLE IF NOT EXISTS familialm.seguranca_criptografia (
 ALTER TABLE familialm.seguranca_criptografia
     ADD COLUMN IF NOT EXISTS avatar_config JSONB NOT NULL DEFAULT '{"especie":"corujinha","corPrincipal":"#10b981","corSecundaria":"#3b82f6","olhos":"fofos_brilhantes","acessorio":"oculos_nerd","expressaoPadrao":"sorridente"}'::jsonb;
 
+ALTER TABLE familialm.seguranca_criptografia
+    ADD COLUMN IF NOT EXISTS ha_base_url TEXT DEFAULT 'https://ha.raevan.com.br';
+
+ALTER TABLE familialm.seguranca_criptografia
+    ADD COLUMN IF NOT EXISTS ha_token_enc TEXT DEFAULT '';
+
 ALTER TABLE familialm.usuarios
     ALTER COLUMN nome_muse_pessoal SET DEFAULT 'Ev';
 

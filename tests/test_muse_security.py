@@ -238,3 +238,55 @@ def test_muse_api_endpoints_personal_vs_family_and_hierarchy():
     r_aud = client.get(f"/api/muse/security/verify-audit?familia_id={fid}")
     assert r_aud.status_code == 200
     assert r_aud.json()["integra"] is True
+
+
+def test_home_assistant_enclave_and_light_matching():
+    from app.agents.home_assistant_client import ha_client
+    from app.agents.muse_store import muse_store
+    from app.config import settings
+
+    muse_store._engine = None
+    settings.SUPABASE_DB_URL = ""
+    muse_store.mem["configs"].clear()
+    client = TestClient(app)
+
+    fid = "00000000-0000-0000-0000-000000000088"
+    r_cfg = client.post(
+        "/api/muse/config",
+        json={
+            "familia_id": fid,
+            "ha_base_url": "https://ha.exemplo.local",
+            "ha_token": "token-secreto-home-assistant-teste",
+        },
+    )
+    assert r_cfg.status_code == 200
+    body = r_cfg.json()["config"]
+    assert body["ha_conectado"] is True
+    assert "ha_token_enc" not in body
+    assert "token-secreto-home-assistant-teste" not in str(body)
+
+    # Verifica que em repouso está cifrado com senc:v1: AES-256-GCM
+    raw_stored = muse_store.get_config_and_salts(fid)["config"]["ha_token_enc"]
+    assert raw_stored.startswith("senc:v1:")
+    urls, tok_dec = ha_client.resolve_credentials(fid)
+    assert tok_dec == "token-secreto-home-assistant-teste"
+    assert urls[0] == "https://ha.exemplo.local"
+
+    # Verifica classificação real das entidades de luz vs switches técnicos de câmera
+    assert ha_client._classify_entity(
+        {"entity_id": "switch.camera_sala_recordings", "state": "on", "attributes": {"friendly_name": "Camera Sala Recordings"}}
+    ) is None
+    luz_sala = ha_client._classify_entity(
+        {"entity_id": "switch.luz_da_sala_switch_1", "state": "off", "attributes": {"friendly_name": "Luz branca Interruptor 1"}}
+    )
+    luz_lateral = ha_client._classify_entity(
+        {"entity_id": "switch.wifi_single_gang_switch_2_interruptor_1", "state": "on", "attributes": {"friendly_name": "luz da lateral Interruptor 1"}}
+    )
+    assert luz_sala is not None and luz_sala["nome"] == "Luz da Sala"
+    assert luz_lateral is not None and luz_lateral["nome"] == "Luz da Lateral" and luz_lateral["esta_ligado"] is True
+
+    # Quando o usuário diz apenas "desliga a luz", seleciona automaticamente a única luz acesa ("Luz da Lateral")
+    matched = ha_client._match_targets([luz_sala, luz_lateral], "desliga a luz", "turn_off")
+    assert len(matched) == 1
+    assert matched[0]["entity_id"] == "switch.wifi_single_gang_switch_2_interruptor_1"
+
