@@ -229,13 +229,14 @@ class MuseAgent:
             if not str(m["conteudo"]).startswith("enc:v1:")
         )
         fam_snap = muse_actions.get_safe_family_snapshot(fid) if escopo == "familia" else ""
+        bloco_resumo_casa = f"Resumo operacional da casa:\n{fam_snap}" if fam_snap else ""
         hoje = date.today().isoformat()
 
         sys_prompt = (
             f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano (estilo Muse, porém 100% privado e criptografado).\n"
             f"Data de hoje: {hoje}. Escopo ativo: {escopo.upper()} | Usuário: {unome} (perfil: {uperfil}).\n"
             f"Memórias deste escopo:\n{mem_txt or '(nenhuma memória ainda)'}\n"
-            f"{('Resumo operacional da casa:\\n' + fam_snap) if fam_snap else ''}\n\n"
+            f"{bloco_resumo_casa}\n\n"
             "Responda SEMPRE em JSON válido (sem markdown extra) no formato:\n"
             "{\n"
             '  "resposta": "sua resposta calorosa, útil e objetiva em pt-BR",\n'
