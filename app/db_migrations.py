@@ -307,7 +307,7 @@ ALTER TABLE familialm.usuarios
     ADD COLUMN IF NOT EXISTS shred_salt_pessoal TEXT DEFAULT md5(random()::text || clock_timestamp()::text);
 
 ALTER TABLE familialm.usuarios
-    ADD COLUMN IF NOT EXISTS nome_muse_pessoal VARCHAR(80) DEFAULT 'Meu Muse';
+    ADD COLUMN IF NOT EXISTS nome_muse_pessoal VARCHAR(80) DEFAULT 'Ev';
 
 ALTER TABLE familialm.usuarios
     ADD COLUMN IF NOT EXISTS voz_muse_pessoal VARCHAR(80) DEFAULT 'pt-BR-Francisca';
@@ -331,7 +331,7 @@ CREATE TABLE IF NOT EXISTS familialm.seguranca_criptografia (
     mascarar_pii BOOLEAN NOT NULL DEFAULT TRUE,
     exigir_aprovacao_acoes BOOLEAN NOT NULL DEFAULT TRUE,
     limite_aprovacao_financeira NUMERIC(12,2) NOT NULL DEFAULT 100.00,
-    nome_agente VARCHAR(80) NOT NULL DEFAULT 'Muse Familiar',
+    nome_agente VARCHAR(80) NOT NULL DEFAULT 'Ev',
     personalidade_agente VARCHAR(60) NOT NULL DEFAULT 'estrategista_acolhedor',
     voz_preferida VARCHAR(80) NOT NULL DEFAULT 'pt-BR-Francisca',
     avatar_estilo VARCHAR(40) NOT NULL DEFAULT 'corujinha',
@@ -341,6 +341,21 @@ CREATE TABLE IF NOT EXISTS familialm.seguranca_criptografia (
 
 ALTER TABLE familialm.seguranca_criptografia
     ADD COLUMN IF NOT EXISTS avatar_config JSONB NOT NULL DEFAULT '{"especie":"corujinha","corPrincipal":"#10b981","corSecundaria":"#3b82f6","olhos":"fofos_brilhantes","acessorio":"oculos_nerd","expressaoPadrao":"sorridente"}'::jsonb;
+
+ALTER TABLE familialm.usuarios
+    ALTER COLUMN nome_muse_pessoal SET DEFAULT 'Ev';
+
+ALTER TABLE familialm.seguranca_criptografia
+    ALTER COLUMN nome_agente SET DEFAULT 'Ev';
+
+UPDATE familialm.usuarios
+SET nome_muse_pessoal = 'Ev'
+WHERE nome_muse_pessoal IS NULL
+   OR nome_muse_pessoal IN ('Meu Muse', 'Muse Pessoal', 'Muse', 'Eva');
+
+UPDATE familialm.seguranca_criptografia
+SET nome_agente = 'Ev'
+WHERE nome_agente IN ('Muse Familiar', 'Muse da Casa', 'Muse', 'Eva');
 
 -- 10.3 Memórias do Muse (Separadas por Escopo: 'pessoal' do Membro vs 'familia' da Casa)
 CREATE TABLE IF NOT EXISTS familialm.muse_memorias (

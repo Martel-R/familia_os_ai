@@ -217,9 +217,9 @@ class MuseAgent:
         pessoal = bundle["pessoal"]
         modo_ia = req.get("modo_ia") or cfg.get("modo_ia_soberana") or "hibrido_blindado"
         nome_agente = (
-            (pessoal.get("nome_muse_pessoal") if pessoal else "Meu Muse")
+            (pessoal.get("nome_muse_pessoal") if pessoal else "Ev")
             if escopo == "pessoal"
-            else cfg.get("nome_agente", "Muse Familiar")
+            else cfg.get("nome_agente", "Ev")
         )
 
         memorias = muse_store.list_memories(fid, escopo=escopo, usuario_id=uid)[:10]

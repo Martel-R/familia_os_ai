@@ -79,7 +79,7 @@ class MuseStore:
             "mascarar_pii": True,
             "exigir_aprovacao_acoes": True,
             "limite_aprovacao_financeira": 100.0,
-            "nome_agente": "Muse Familiar",
+            "nome_agente": "Ev",
             "personalidade_agente": "estrategista_acolhedor",
             "voz_preferida": "pt-BR-Francisca",
             "avatar_estilo": "corujinha",
@@ -90,7 +90,7 @@ class MuseStore:
         return {
             "usuario_id": usuario_id,
             "shred_salt_pessoal": f"default_user_salt_{usuario_id}",
-            "nome_muse_pessoal": "Meu Muse",
+            "nome_muse_pessoal": "Ev",
             "voz_muse_pessoal": "pt-BR-Francisca",
             "avatar_muse_pessoal": dict(DEFAULT_AVATAR_PESSOAL),
         }
