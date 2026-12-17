@@ -22,6 +22,9 @@ def _derive_default_server_encryption_key() -> str:
 
 class Settings:
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    WEB_PORTAL_URL: str = os.getenv("WEB_PORTAL_URL", "https://familia.martel.page")
     SUPABASE_DB_URL: str = os.getenv("SUPABASE_DB_URL", "")
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "https://api-supabase.martel.page")
     SUPABASE_ANON_KEY: str = os.getenv(

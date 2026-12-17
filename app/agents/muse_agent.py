@@ -6,6 +6,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from app.agents import muse_actions
+from app.agents.google_workspace_client import (
+    google_workspace_client,
+    is_calendar_query,
+    is_email_query,
+)
 from app.agents.home_assistant_client import ha_client, is_home_automation_query
 from app.agents.muse_store import muse_store
 from app.agents.sql_agent import SQLAgent
@@ -237,22 +242,40 @@ class MuseAgent:
             else ""
         )
         bloco_ha = f"\n{ha_snap}\n" if ha_snap else ""
+        email_snap = (
+            google_workspace_client.fetch_emails_for_prompt(fid, mensagem)
+            if is_email_query(mensagem)
+            else ""
+        )
+        bloco_email = f"\n{email_snap}\n" if email_snap else ""
+        cal_snap = (
+            google_workspace_client.fetch_calendar_for_prompt(fid)
+            if is_calendar_query(mensagem)
+            else ""
+        )
+        bloco_cal = f"\n{cal_snap}\n" if cal_snap else ""
+        dica_voz_live = (
+            "\nMODO VOZ / LIVE CONVERSATION ATIVO: Responda de forma natural, calorosa, fluida e direta (2 a 4 frases curtas), ideal para ser falada em voz alta numa conversa ao vivo contínua.\n"
+            if superficie in ("ev_live_conversation", "assistente_android_voz", "web_live")
+            else ""
+        )
         hoje = date.today().isoformat()
 
         sys_prompt = (
             f"Você é '{nome_agente}', o Agente Pessoal & Familiar Soberano (estilo Muse, porém 100% privado e criptografado).\n"
-            f"Data de hoje: {hoje}. Escopo ativo: {escopo.upper()} | Usuário: {unome} (perfil: {uperfil}).\n"
+            f"Data de hoje: {hoje}. Escopo ativo: {escopo.upper()} | Usuário: {unome} (perfil: {uperfil}).{dica_voz_live}\n"
             f"Memórias deste escopo:\n{mem_txt or '(nenhuma memória ainda)'}\n"
-            f"{bloco_resumo_casa}{bloco_ha}\n\n"
+            f"{bloco_resumo_casa}{bloco_ha}{bloco_email}{bloco_cal}\n\n"
             "Responda SEMPRE em JSON válido (sem markdown extra) no formato:\n"
             "{\n"
             '  "resposta": "sua resposta calorosa, útil e objetiva em pt-BR",\n'
             '  "acoes": [\n'
-            '    {"tipo": "controlar_casa|salvar_memoria|criar_transacao|criar_evento|criar_tarefa_rotina|adicionar_item_inventario|criar_espaco|criar_missao", "dados": {...}}\n'
+            '    {"tipo": "controlar_casa|enviar_email|salvar_memoria|criar_transacao|criar_evento|criar_tarefa_rotina|adicionar_item_inventario|criar_espaco|criar_missao", "dados": {...}}\n'
             "  ]\n"
             "}\n"
             "Exemplos de 'dados' por tipo:\n"
             "- controlar_casa: {\"acao\": \"turn_off|turn_on|toggle\", \"alvo\": \"entity_id exato da lista acima ou 'todas_luzes' ou nome do cômodo\", \"temperatura\": 23}\n"
+            "- enviar_email: {\"para\": \"pessoa@dominio.com\", \"assunto\": \"Assunto claro\", \"corpo\": \"Texto do e-mail\", \"conta_origem\": \"opcional\"}\n"
             "- salvar_memoria: {\"conteudo\": \"...\", \"categoria\": \"preferencia\"}\n"
             "- criar_transacao: {\"descricao\": \"Mercado\", \"valor\": 140.0, \"tipo\": \"despesa_variavel\", \"data_vencimento\": \"AAAA-MM-DD\"}\n"
             "- criar_evento: {\"nome\": \"Pediatra\", \"data_evento\": \"AAAA-MM-DDTHH:MM:00Z\", \"local\": \"Clínica\", \"orcamento_estimado\": 0}\n"
@@ -318,6 +341,43 @@ class MuseAgent:
                     nomes_ha = ", ".join(res_ha["nomes"])
                     if nomes_ha.lower() not in resposta_texto.lower():
                         resposta_texto = f"{res_ha['mensagem']} {resposta_texto}".strip()
+
+            elif tipo == "enviar_email" and dados.get("para"):
+                if eh_filho:
+                    ap = muse_actions.create_approval(
+                        familia_id=fid,
+                        tipo_acao="enviar_email",
+                        titulo_acao=f"Enviar e-mail para {dados.get('para')}: {dados.get('assunto', '')}",
+                        descricao_impacto=f"Solicitado por {unome} via {superficie}.",
+                        payload_acao=dados,
+                        nivel_risco="medio",
+                        solicitante_usuario_id=uid,
+                        solicitante_nome=unome,
+                        solicitante_perfil=uperfil,
+                        escopo=escopo,
+                    )
+                    aprovacoes_criadas.append(ap)
+                else:
+                    corpo_raw = str(dados.get("corpo") or "")
+                    aviso_ia = f"Este e-mail foi enviado pela assistente Ev (Familia OS) em nome de {unome}.\n\n"
+                    corpo_final = corpo_raw if "assistente Ev" in corpo_raw else (aviso_ia + corpo_raw)
+                    res_mail = google_workspace_client.send_email(
+                        familia_id=fid,
+                        destinatario=str(dados.get("para") or ""),
+                        assunto=str(dados.get("assunto") or f"Mensagem de {unome}"),
+                        corpo=corpo_final,
+                        conta_origem=dados.get("conta_origem"),
+                        cc=dados.get("cc"),
+                    )
+                    acoes_executadas.append(
+                        {
+                            "tipo": "enviar_email",
+                            "titulo": res_mail["mensagem"],
+                            "detalhe": "sucesso" if res_mail.get("sucesso") else "erro",
+                        }
+                    )
+                    if not res_mail.get("sucesso"):
+                        resposta_texto = res_mail["mensagem"]
 
             elif tipo == "salvar_memoria" and dados.get("conteudo"):
                 mem = muse_store.add_memory(

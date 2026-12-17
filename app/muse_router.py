@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Resp
 
 from app.agents import muse_actions
 from app.agents.ev_tts import VOZ_PADRAO_ID, listar_vozes_ev, sintetizar_voz_ev_mp3
+from app.agents.google_workspace_client import google_workspace_client
 from app.agents.home_assistant_client import ha_client
 from app.agents.muse_agent import muse_agent
 from app.agents.muse_store import muse_store
@@ -274,3 +275,13 @@ async def sintetizar_fala_ev(req: MuseTtsRequest):
         media_type="audio/mpeg",
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+@muse_router.get(
+    "/email/status",
+    summary="Diagnóstico multi-conta de E-mail (Gmail) e Google Agenda vinculados à Ev",
+)
+def obter_status_email_ev(
+    familia_id: str = Query(default=settings.DEFAULT_FAMILIA_ID),
+):
+    return google_workspace_client.get_public_status(familia_id)
