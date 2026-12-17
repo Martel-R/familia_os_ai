@@ -1,5 +1,7 @@
 import json
 import re
+import threading
+import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,6 +29,8 @@ _SUPERFICIES_VOZ_TURBO = {
     "web_live",
     "voz",
 }
+_VOICE_CTX_CACHE: Dict[str, Tuple[float, Dict[str, Any], List[Dict[str, Any]]]] = {}
+_VOICE_CTX_TTL_SEC = 25.0
 
 
 def _strip_think_and_extract_json(raw: str) -> Optional[Dict[str, Any]]:
@@ -265,7 +269,17 @@ class MuseAgent:
                 "espaco_criado": None,
             }
 
-        bundle = muse_store.get_config_and_salts(fid, uid)
+        eh_voz_turbo = superficie in _SUPERFICIES_VOZ_TURBO or bool(req.get("modo_voz"))
+        ctx_key = f"{fid}:{escopo}:{uid or ''}"
+        now_m = time.monotonic()
+        cached_ctx = _VOICE_CTX_CACHE.get(ctx_key) if eh_voz_turbo else None
+        if cached_ctx and (now_m - cached_ctx[0]) <= _VOICE_CTX_TTL_SEC:
+            bundle, memorias = cached_ctx[1], cached_ctx[2]
+        else:
+            bundle = muse_store.get_config_and_salts(fid, uid)
+            memorias = muse_store.list_memories(fid, escopo=escopo, usuario_id=uid)[:10]
+            _VOICE_CTX_CACHE[ctx_key] = (now_m, bundle, memorias)
+
         cfg = bundle["config"]
         pessoal = bundle["pessoal"]
         modo_ia = req.get("modo_ia") or cfg.get("modo_ia_soberana") or "hibrido_blindado"
@@ -275,7 +289,6 @@ class MuseAgent:
             else cfg.get("nome_agente", "Ev")
         )
 
-        memorias = muse_store.list_memories(fid, escopo=escopo, usuario_id=uid)[:10]
         mem_txt = "\n".join(
             f"- [{m['categoria']}] {m['conteudo']}"
             for m in memorias
@@ -559,23 +572,32 @@ class MuseAgent:
                 )
                 resposta_texto = res_ha["mensagem"]
 
-        muse_store.add_conversation_turn(
-            familia_id=fid,
-            papel="user",
-            conteudo=mensagem,
-            escopo=escopo,
-            usuario_id=uid,
-            superficie=superficie,
-        )
-        muse_store.add_conversation_turn(
-            familia_id=fid,
-            papel="assistant",
-            conteudo=resposta_texto,
-            escopo=escopo,
-            usuario_id=uid,
-            superficie=superficie,
-            metadados={"modo_ia": motor_usado, "pii_mascarados": pii_cnt},
-        )
+        def _gravar_turnos() -> None:
+            try:
+                muse_store.add_conversation_turn(
+                    familia_id=fid,
+                    papel="user",
+                    conteudo=mensagem,
+                    escopo=escopo,
+                    usuario_id=uid,
+                    superficie=superficie,
+                )
+                muse_store.add_conversation_turn(
+                    familia_id=fid,
+                    papel="assistant",
+                    conteudo=resposta_texto,
+                    escopo=escopo,
+                    usuario_id=uid,
+                    superficie=superficie,
+                    metadados={"modo_ia": motor_usado, "pii_mascarados": pii_cnt},
+                )
+            except Exception:
+                pass
+
+        if eh_voz_turbo:
+            threading.Thread(target=_gravar_turnos, daemon=True).start()
+        else:
+            _gravar_turnos()
 
         return {
             "resposta": resposta_texto,
