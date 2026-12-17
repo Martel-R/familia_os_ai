@@ -206,3 +206,11 @@ class MuseCryptoShredRequest(BaseModel):
     usuario_id: Optional[str] = None
     alvo: str = Field(default="pessoal", description="'pessoal' ou 'familia'")
     ator: Optional[str] = Field(default="usuario_soberano")
+
+
+class MuseTtsRequest(BaseModel):
+    texto: str
+    voz_id: Optional[str] = Field(default="fofinha_doce")
+    familia_id: Optional[str] = Field(default="00000000-0000-0000-0000-000000000001")
+    usuario_id: Optional[str] = None
+    escopo: Optional[str] = Field(default="familia")

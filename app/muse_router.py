@@ -1,8 +1,9 @@
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Response, UploadFile
 
 from app.agents import muse_actions
+from app.agents.ev_tts import VOZ_PADRAO_ID, listar_vozes_ev, sintetizar_voz_ev_mp3
 from app.agents.home_assistant_client import ha_client
 from app.agents.muse_agent import muse_agent
 from app.agents.muse_store import muse_store
@@ -17,6 +18,7 @@ from app.models.schemas import (
     MuseMissionCreateRequest,
     MuseSpaceCreateRequest,
     MuseSpaceUpdateRequest,
+    MuseTtsRequest,
 )
 
 muse_router = APIRouter(prefix="/api/muse", tags=["Muse Soberano & Criptografia E2EE"])
@@ -230,4 +232,45 @@ async def transcrever_voz_muse(file: UploadFile = File(...)):
         audio_bytes=audio_bytes,
         filename=file.filename or "voz.webm",
         content_type=file.content_type or "audio/webm",
+    )
+
+
+@muse_router.get("/voices", summary="Listar vozes neurais fofinhas e acolhedoras da Ev em Português-BR")
+def obter_vozes_ev():
+    return {
+        "voz_padrao": VOZ_PADRAO_ID,
+        "vozes": listar_vozes_ev(),
+    }
+
+
+@muse_router.post("/tts", summary="Sintetizar fala neural fofinha da Ev em MP3 (PT-BR)")
+async def sintetizar_fala_ev(req: MuseTtsRequest):
+    if not req.texto or not req.texto.strip():
+        raise HTTPException(status_code=400, detail="Texto vazio para síntese de voz.")
+    voz_escolhida = req.voz_id
+    if not voz_escolhida:
+        try:
+            bundle = muse_store.get_config_and_salts(
+                req.familia_id or settings.DEFAULT_FAMILIA_ID,
+                req.usuario_id,
+            )
+            if req.escopo == "pessoal" and bundle.get("pessoal"):
+                voz_escolhida = bundle["pessoal"].get("voz_muse_pessoal")
+            if not voz_escolhida:
+                voz_escolhida = bundle["config"].get("voz_preferida") or VOZ_PADRAO_ID
+        except Exception:
+            voz_escolhida = VOZ_PADRAO_ID
+
+    try:
+        audio_mp3 = await sintetizar_voz_ev_mp3(req.texto, voz_escolhida)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Falha ao sintetizar voz da Ev: {e}")
+
+    if not audio_mp3:
+        raise HTTPException(status_code=400, detail="Nenhum conteúdo falável após limpeza.")
+
+    return Response(
+        content=audio_mp3,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
     )
