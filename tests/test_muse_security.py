@@ -285,8 +285,17 @@ def test_home_assistant_enclave_and_light_matching():
     assert luz_sala is not None and luz_sala["nome"] == "Luz da Sala"
     assert luz_lateral is not None and luz_lateral["nome"] == "Luz da Lateral" and luz_lateral["esta_ligado"] is True
 
-    # Quando o usuário diz apenas "desliga a luz", seleciona automaticamente a única luz acesa ("Luz da Lateral")
-    matched = ha_client._match_targets([luz_sala, luz_lateral], "desliga a luz", "turn_off")
+    # Quando o usuário diz apenas "desliga a luz" ou "Oi Ev, desliga a luz", seleciona a luz acesa ("Luz da Lateral") sem falso match em refletores
+    refletor_nuvem = ha_client._classify_entity(
+        {"entity_id": "light.ekaza_camera_dome_nuvem_t3188_4_floodlight", "state": "off", "attributes": {"friendly_name": "Câmera da varanda Refletor"}}
+    )
+    matched = ha_client._match_targets([refletor_nuvem, luz_sala, luz_lateral], "Oi Ev, desliga a luz da casa agora", "turn_off")
     assert len(matched) == 1
     assert matched[0]["entity_id"] == "switch.wifi_single_gang_switch_2_interruptor_1"
+
+    # Perguntas de status ("quais luzes estão ligadas?") NUNCA devem ser confundidas com comando "ligar"
+    assert ha_client.detect_direct_intent("Ev, quais luzes da casa estão ligadas agora?") is None
+    assert ha_client.detect_direct_intent("A luz da sala está ligada?") is None
+    intent_off = ha_client.detect_direct_intent("Oi Ev, desliga a luz")
+    assert intent_off is not None and intent_off["acao"] == "turn_off"
 

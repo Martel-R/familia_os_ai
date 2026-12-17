@@ -303,26 +303,49 @@ class HomeAssistantClient:
                 if ligadas:
                     return ligadas
 
-        # 3. Busca por palavras-chave no nome, cômodo ou entity_id
-        stop_words = {"a", "o", "as", "os", "da", "do", "de", "na", "no", "luz", "lampada", "interruptor", "por", "favor"}
-        tokens = [t for t in re.split(r"[^a-z0-9]+", alvo_n) if t and t not in stop_words]
+        # 3. Busca por palavras-chave inteiras no nome, cômodo ou entity_id
+        stop_words = {
+            "a", "o", "as", "os", "da", "do", "de", "na", "no", "em", "um", "uma",
+            "luz", "luzes", "lampada", "lampadas", "interruptor", "por", "favor", "pra", "mim",
+            "ev", "eve", "evi", "eva", "oi", "ei", "ok", "ola", "muse", "casa", "agora", "ja",
+            "desliga", "desligar", "desligue", "apaga", "apagar", "apague",
+            "liga", "ligar", "ligue", "acende", "acender", "acenda",
+        }
+        tokens = [t for t in re.split(r"[^a-z0-9]+", alvo_n) if len(t) >= 3 and t not in stop_words]
 
         if tokens:
+            pediu_refletor = any(t in ("refletor", "camera", "floodlight") for t in tokens)
             scored: List[Tuple[int, Dict[str, Any]]] = []
             for d in devices:
-                hay = _norm(f"{d['nome']} {d['comodo']} {d['entity_id']} {d['friendly_name_original']}")
-                score = sum(3 if tok in _norm(d["nome"]) else (2 if tok in _norm(d["comodo"]) else 1) for tok in tokens if tok in hay)
-                if score > 0:
-                    if d["tipo"] == "luz" and "luz" in alvo_n:
+                nome_tokens = set(re.split(r"[^a-z0-9]+", _norm(d["nome"])))
+                comodo_tokens = set(re.split(r"[^a-z0-9]+", _norm(d["comodo"])))
+                all_tokens = nome_tokens | comodo_tokens | set(
+                    re.split(r"[^a-z0-9]+", _norm(f"{d['entity_id']} {d['friendly_name_original']}"))
+                )
+                score = 0
+                for tok in tokens:
+                    if tok in nome_tokens:
+                        score += 4
+                    elif tok in comodo_tokens:
+                        score += 3
+                    elif tok in all_tokens:
                         score += 2
-                    scored.append((score, d))
+                    elif len(tok) >= 4 and any(w.startswith(tok) for w in all_tokens):
+                        score += 1
+                if score > 0:
+                    eh_refletor = "refletor" in nome_tokens or "floodlight" in all_tokens
+                    if eh_refletor and not pediu_refletor:
+                        score -= 2
+                    if d["tipo"] == "luz" and ("luz" in alvo_n or "lampada" in alvo_n):
+                        score += 2
+                    if score > 0:
+                        scored.append((score, d))
             if scored:
                 scored.sort(key=lambda x: (x[0], 1 if x[1]["disponivel"] else 0), reverse=True)
-                best_score = scored[0][0]
-                return [scored[0][1]] if best_score >= 2 else [x[1] for x in scored[:1]]
+                return [scored[0][1]]
 
-        # 4. Fallback inteligente quando o usuário diz apenas "desliga a luz" sem cômodo
-        if acao == "turn_off":
+        # 4. Fallback inteligente quando o usuário diz apenas "Ev, desliga a luz" sem cômodo
+        if acao in ("turn_off", "toggle"):
             ligadas = [d for d in luzes_disp if d["esta_ligado"]]
             if ligadas:
                 return ligadas
@@ -466,10 +489,17 @@ class HomeAssistantClient:
         if any(f in m for f in ("conta de luz", "fatura", "paguei", "gastei", "boleto", "valor da luz", "r$")):
             return None
 
+        # Ignora perguntas de consulta de status ("quais luzes estão ligadas?", "a luz está ligada?", "status")
+        if re.search(
+            r"\b(quais|qual|quantas|como estao|como esta|status|me diga|sem alterar|estao ligadas|esta ligada|estao desligadas|estao acesas|esta acesa)\b",
+            m,
+        ):
+            return None
+
         acao = None
-        if any(w in m for w in ("desliga", "desligar", "desligue", "apaga", "apagar", "apague", "fechar", "fecha")):
+        if re.search(r"\b(desliga|desligar|desligue|apaga|apagar|apague|fechar|fecha|feche)\b", m):
             acao = "turn_off"
-        elif any(w in m for w in ("liga", "ligar", "ligue", "acende", "acender", "acenda")):
+        elif re.search(r"\b(liga|ligar|ligue|acende|acender|acenda)\b", m):
             acao = "turn_on"
 
         if not acao:
